@@ -6,6 +6,7 @@ supplier failures, capacity reductions, demand spikes.
 """
 
 from __future__ import annotations
+import math
 from typing import List, Dict, Optional
 from .carbon import calculate_co2e
 
@@ -37,8 +38,8 @@ DISRUPTION_TYPES = {
     },
     "fuel_price_spike": {
         "label": "Fuel Price Spike",
-        "description": "Fuel costs increase significantly",
-        "affects": ["road", "air"],
+        "description": "Fuel costs increase significantly (+35% across active transport modes)",
+        "affects": ["all"],
         "default_fallback": None,
     },
     "severe_weather": {
@@ -168,6 +169,7 @@ def simulate_disruption(
     additional_co2 = rerouted_co2 - baseline_co2
     additional_cost = rerouted_cost - baseline_cost
     additional_time = rerouted_time - baseline_time
+    extra_trees = math.ceil(additional_co2 / 22.0) if additional_co2 > 0 else 0
 
     suggestions = []
     if disruption_type == "fuel_price_spike":
@@ -198,9 +200,13 @@ def simulate_disruption(
             "total_shipments": len(shipments),
             "affected_pct": round(len(affected_shipments) / len(shipments) * 100, 1) if shipments else 0,
             "additional_co2e_kg": round(additional_co2, 2),
+            "extra_co2e_kg": round(additional_co2, 2),
             "additional_cost": round(additional_cost, 2),
+            "extra_freight_cost": round(additional_cost, 2),
             "additional_time_hours": round(additional_time, 2),
+            "delay_hours": round(additional_time, 2),
             "delay_days": round(additional_time / 24, 1),
+            "extra_trees_equivalent": extra_trees,
         },
         "baseline": {
             "co2e_kg": round(baseline_co2, 2),

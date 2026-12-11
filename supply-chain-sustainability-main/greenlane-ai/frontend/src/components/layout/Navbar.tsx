@@ -52,17 +52,7 @@ export const Navbar: React.FC = () => {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            VastraGlobal (Demo)
-          </button>
-          <button
-            onClick={() => setDataset('original')}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all ${
-              dataset === 'original'
-                ? 'bg-cyan-500 text-white shadow-glow-cyan'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Original CSV (5.2k)
+            VastraGlobal Demo
           </button>
           {hasUploadedDataset && (
             <button
@@ -87,15 +77,15 @@ export const Navbar: React.FC = () => {
           <span className="hidden md:inline">Upload CSV</span>
         </button>
 
-        {/* Reset to Demo quick button when viewing non-demo dataset */}
+        {/* Reset to VastraGlobal Demo quick button when viewing uploaded dataset */}
         {dataset !== 'demo' && (
           <button
             onClick={resetToDemo}
-            title="Reset to Default Demo"
+            title="Reset to VastraGlobal Demo"
             className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-dark-800 hover:bg-dark-700 text-slate-300 border border-slate-700 text-xs transition-all"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Reset Demo</span>
+            <span className="hidden lg:inline">Reset to VastraGlobal Demo</span>
           </button>
         )}
 

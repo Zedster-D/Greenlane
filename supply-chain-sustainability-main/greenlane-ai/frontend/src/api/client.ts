@@ -225,9 +225,13 @@ export interface DisruptionResponse {
     total_shipments: number;
     affected_pct: number;
     additional_co2e_kg: number;
+    extra_co2e_kg?: number;
     additional_cost: number;
+    extra_freight_cost?: number;
     additional_time_hours: number;
+    delay_hours?: number;
     delay_days: number;
+    extra_trees_equivalent?: number;
   };
   baseline: {
     co2e_kg: number;

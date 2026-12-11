@@ -12,8 +12,8 @@ import {
 } from '../api/client';
 
 interface AppContextType {
-  dataset: string;
-  setDataset: (dataset: string) => void;
+  dataset: 'demo' | 'uploaded';
+  setDataset: (dataset: 'demo' | 'uploaded') => void;
   hasUploadedDataset: boolean;
   uploadedMeta: UploadCSVResponse | null;
   setUploadedDataset: (meta: UploadCSVResponse) => void;
@@ -39,16 +39,23 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+function readStoredJSON<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [dataset, setDatasetState] = useState<string>(() => localStorage.getItem('greenlane_dataset') || 'demo');
-  const [uploadedMeta, setUploadedMeta] = useState<UploadCSVResponse | null>(() => {
-    try {
-      const raw = localStorage.getItem('greenlane_uploaded_meta');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
+  const [dataset, setDatasetState] = useState<'demo' | 'uploaded'>(() => {
+    const saved = localStorage.getItem('greenlane_dataset');
+    return saved === 'uploaded' ? 'uploaded' : 'demo';
   });
+  const [uploadedMeta, setUploadedMeta] = useState<UploadCSVResponse | null>(() =>
+    readStoredJSON<UploadCSVResponse>('greenlane_uploaded_meta')
+  );
   const [hasUploadedDataset, setHasUploadedDataset] = useState<boolean>(
     () => Boolean(localStorage.getItem('greenlane_uploaded_meta')) || localStorage.getItem('greenlane_dataset') === 'uploaded'
   );
@@ -58,8 +65,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [loadingKPIs, setLoadingKPIs] = useState<boolean>(true);
   const [isCopilotOpen, setIsCopilotOpen] = useState<boolean>(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
-  const [savedScenarioForReport, setSavedScenarioForReport] = useState<ScenarioResult | null>(null);
-  const [savedDisruptionForReport, setSavedDisruptionForReport] = useState<DisruptionResponse | null>(null);
+  const [savedScenarioForReport, setSavedScenarioState] = useState<ScenarioResult | null>(() =>
+    readStoredJSON<ScenarioResult>('greenlane_saved_scenario')
+  );
+  const [savedDisruptionForReport, setSavedDisruptionState] = useState<DisruptionResponse | null>(() =>
+    readStoredJSON<DisruptionResponse>('greenlane_saved_disruption')
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -67,16 +78,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const setDataset = (newDataset: string) => {
-    setDatasetState(newDataset);
-    localStorage.setItem('greenlane_dataset', newDataset);
-    const label =
-      newDataset === 'demo'
-        ? 'VastraGlobal Exports (Demo)'
-        : newDataset === 'uploaded'
-          ? 'Uploaded Custom CSV'
-          : 'Paris Logistics (Original CSV)';
-    showToast(`Switched active dataset to ${label}`);
+  const setSavedScenarioForReport = (scenario: ScenarioResult | null) => {
+    setSavedScenarioState(scenario);
+    if (scenario) {
+      localStorage.setItem('greenlane_saved_scenario', JSON.stringify(scenario));
+    } else {
+      localStorage.removeItem('greenlane_saved_scenario');
+    }
+  };
+
+  const setSavedDisruptionForReport = (disruption: DisruptionResponse | null) => {
+    setSavedDisruptionState(disruption);
+    if (disruption) {
+      localStorage.setItem('greenlane_saved_disruption', JSON.stringify(disruption));
+    } else {
+      localStorage.removeItem('greenlane_saved_disruption');
+    }
+  };
+
+  const setDataset = (newDataset: 'demo' | 'uploaded') => {
+    const normalized = newDataset === 'uploaded' ? 'uploaded' : 'demo';
+    setDatasetState(normalized);
+    localStorage.setItem('greenlane_dataset', normalized);
+    showToast(
+      normalized === 'uploaded'
+        ? 'Switched active dataset to Uploaded CSV'
+        : 'Switched active dataset to VastraGlobal Demo'
+    );
   };
 
   const setUploadedDataset = (meta: UploadCSVResponse) => {
@@ -91,7 +119,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetToDemo = () => {
     setDatasetState('demo');
     localStorage.setItem('greenlane_dataset', 'demo');
-    showToast('Reset active dataset to VastraGlobal Exports (Demo)');
+    showToast('Reset active dataset to VastraGlobal Demo');
   };
 
   const setCurrency = (newCurrency: string) => {
@@ -105,7 +133,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLoadingKPIs(true);
     api.getKPIs(dataset)
       .then(data => {
-        // If stored dataset was 'uploaded' across a fresh DB restart with 0 rows, gracefully fall back to 'demo'
         if (dataset === 'uploaded' && data.total_shipments === 0) {
           setDatasetState('demo');
           localStorage.setItem('greenlane_dataset', 'demo');

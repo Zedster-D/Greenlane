@@ -156,7 +156,7 @@ export const DEMO_OPTIMIZER: OptimizerResponse = {
 
 export const DEMO_DISRUPTION: DisruptionResponse = {
   disruption: { type: "port_closure", label: "Port Closure", description: "Temporary closure of Rotterdam Port due to severe weather", affected_location: "Rotterdam", severity: 0.7, fallback_mode: "Road" },
-  impact: { affected_shipments: 185, total_shipments: 1247, affected_pct: 14.8, additional_co2e_kg: 28500, additional_cost: 42000, additional_time_hours: 280, delay_days: 5 },
+  impact: { affected_shipments: 185, total_shipments: 1247, affected_pct: 14.8, additional_co2e_kg: 28500, extra_co2e_kg: 28500, additional_cost: 42000, extra_freight_cost: 42000, additional_time_hours: 280, delay_hours: 280, delay_days: 11.7, extra_trees_equivalent: 1296 },
   baseline: { co2e_kg: 284750, cost: 425000, time_hours: 1820 },
   rerouted: { co2e_kg: 313250, cost: 467000, time_hours: 2100 },
   suggestions: [

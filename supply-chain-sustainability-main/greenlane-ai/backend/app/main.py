@@ -8,8 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from app.core.config import APP_NAME, APP_VERSION, CORS_ORIGINS
-from app.core.database import init_db, SessionLocal
+from app.core.config import APP_NAME, APP_VERSION, CORS_ORIGINS, IS_VERCEL
+from app.core.database import init_db, ensure_db_seeded, SessionLocal
 from app.data.seed import seed_emission_factors, seed_original_dataset, seed_vastraglobal_demo_dataset
 
 # API Routers
@@ -29,14 +29,13 @@ from app.api.settings import router as settings_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: ensure tables & initial data exist
-    init_db()
-    db = SessionLocal()
-    try:
-        seed_emission_factors(db)
-        seed_original_dataset(db)
-        seed_vastraglobal_demo_dataset(db)
-    finally:
-        db.close()
+    ensure_db_seeded()
+    if not IS_VERCEL:
+        db = SessionLocal()
+        try:
+            seed_original_dataset(db)
+        finally:
+            db.close()
     yield
 
 

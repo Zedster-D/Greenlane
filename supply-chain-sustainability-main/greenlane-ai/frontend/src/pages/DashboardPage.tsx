@@ -126,11 +126,9 @@ export const DashboardPage: React.FC = () => {
           <div className="text-xs">
             <span className="text-slate-400">Active Dataset: </span>
             <span className="font-semibold text-white">
-              {dataset === 'demo'
-                ? 'VastraGlobal Exports (Demo)'
-                : dataset === 'uploaded'
-                  ? 'Uploaded Custom CSV'
-                  : 'Original CSV (5.2k Order Lines)'}
+              {dataset === 'uploaded'
+                ? 'Uploaded CSV'
+                : 'VastraGlobal Demo'}
             </span>
             <span className="text-slate-400 font-mono ml-2">
               ({formatNumber(kpis.total_shipments, 0)} shipments &bull; {formatNumber(kpis.total_weight_tonnes, 2)} t)
@@ -152,7 +150,7 @@ export const DashboardPage: React.FC = () => {
               className="px-3 py-1.5 rounded-lg bg-dark-800 hover:bg-dark-700 text-slate-300 border border-slate-700 text-xs font-medium flex items-center space-x-1.5 transition-all"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset to Default Demo</span>
+              <span>Reset to VastraGlobal Demo</span>
             </button>
           )}
         </div>

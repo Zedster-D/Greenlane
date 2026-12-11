@@ -45,13 +45,12 @@ export const SettingsPage: React.FC = () => {
             <label className="text-xs text-slate-300 font-medium">Active Logistics Dataset</label>
             <select
               value={dataset}
-              onChange={(e) => setDataset(e.target.value)}
+              onChange={(e) => setDataset(e.target.value as 'demo' | 'uploaded')}
               className="w-full mt-1 bg-dark-850 border border-slate-700 text-slate-200 text-xs rounded-lg p-2.5 focus:outline-none focus:border-brand-500 font-mono"
             >
-              <option value="demo">VastraGlobal Exports (Demo Dataset &bull; Multi-Modal)</option>
-              <option value="original">Original French Dataset (5,208 Order Lines)</option>
+              <option value="demo">VastraGlobal Demo (Multi-Modal Default)</option>
               {hasUploadedDataset && (
-                <option value="uploaded">Uploaded Custom CSV Dataset</option>
+                <option value="uploaded">Uploaded CSV Dataset</option>
               )}
             </select>
           </div>

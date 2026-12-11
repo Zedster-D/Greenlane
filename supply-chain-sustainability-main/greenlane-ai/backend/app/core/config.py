@@ -26,8 +26,14 @@ def _split_origins(raw: str) -> list[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
-# Database
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'greenlane.db'}")
+# Environment detection
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+# Database (on Vercel, filesystem is read-only except /tmp)
+if IS_VERCEL:
+    DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:////tmp/greenlane.db")
+else:
+    DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'greenlane.db'}")
 
 # CORS — reads existing env names only; does not invent new variables
 _DEFAULT_CORS = "http://localhost:5173,http://localhost:3000,https://greenlaneai.vercel.app"

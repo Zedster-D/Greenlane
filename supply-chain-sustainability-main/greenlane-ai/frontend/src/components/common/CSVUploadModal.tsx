@@ -195,7 +195,7 @@ export const CSVUploadModal: React.FC = () => {
                 className="px-3 py-2 rounded-lg bg-dark-800 hover:bg-dark-700 border border-slate-700 text-xs text-slate-300 flex items-center space-x-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset to Default Demo</span>
+                <span>Reset to VastraGlobal Demo</span>
               </button>
             ) : (
               <div />

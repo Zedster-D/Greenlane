@@ -66,7 +66,7 @@ export const AICopilotDrawer: React.FC = () => {
                 </span>
               </h2>
               <p className="text-[11px] text-slate-400">
-                Context: {dataset === 'demo' ? 'VastraGlobal Demo' : dataset === 'uploaded' ? 'Uploaded Custom CSV' : 'Original CSV'}
+                Context: {dataset === 'uploaded' ? 'Uploaded CSV' : 'VastraGlobal Demo'}
               </p>
             </div>
           </div>

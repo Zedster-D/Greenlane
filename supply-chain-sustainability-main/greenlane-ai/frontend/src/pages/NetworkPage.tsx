@@ -69,8 +69,8 @@ export const NetworkPage: React.FC = () => {
     air: '#f43f5e',
   };
 
-  const centerCoords: [number, number] = dataset === 'original' ? [48.8566, 2.3522] : [25.0, 45.0];
-  const zoomLevel = dataset === 'original' ? 5 : 3;
+  const centerCoords: [number, number] = [25.0, 45.0];
+  const zoomLevel = 3;
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">

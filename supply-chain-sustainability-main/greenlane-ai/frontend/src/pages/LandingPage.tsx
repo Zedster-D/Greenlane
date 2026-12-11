@@ -85,9 +85,9 @@ export const LandingPage: React.FC = () => {
             {/* Metrics Banner */}
             <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
               <div className="glass-panel p-4 rounded-xl text-left border-l-2 border-l-brand-400">
-                <span className="text-xs text-slate-400 uppercase font-mono">Real Logistics Data</span>
-                <div className="text-2xl font-bold font-mono text-white mt-1">5,208</div>
-                <span className="text-[11px] text-brand-400 font-medium">Order lines joined</span>
+                <span className="text-xs text-slate-400 uppercase font-mono">Multi-Modal Fleet</span>
+                <div className="text-2xl font-bold font-mono text-white mt-1">CSV + Demo</div>
+                <span className="text-[11px] text-brand-400 font-medium">Auto-geocoded hubs</span>
               </div>
               <div className="glass-panel p-4 rounded-xl text-left border-l-2 border-l-cyan-400">
                 <span className="text-xs text-slate-400 uppercase font-mono">Emission Factors</span>

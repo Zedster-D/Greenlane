@@ -51,10 +51,29 @@ export const ReportsPage: React.FC = () => {
   const summary = report.executive_summary || {};
   const totalCo2Kg = summary.total_co2e_kg ?? (summary.total_co2e_tonnes || 0) * 1000;
   const totalCo2Tonnes = summary.total_co2e_tonnes ?? totalCo2Kg / 1000;
-  const treesEquivalent = summary.trees_equivalent ?? Math.ceil(totalCo2Kg / 22);
+  const treesEquivalent = summary.trees_equivalent ?? (totalCo2Kg > 0 ? Math.ceil(totalCo2Kg / 22) : 0);
   const creditsRequired = summary.carbon_credits_required ?? parseFloat(totalCo2Tonnes.toFixed(2));
   const totalFreightCostEUR = summary.total_freight_cost_eur ?? 0;
   const creditOffsetCostEUR = totalCo2Tonnes * carbonPrice;
+
+  // Disruption metrics
+  const disExtraCost = savedDisruptionForReport
+    ? (savedDisruptionForReport.impact.extra_freight_cost ?? savedDisruptionForReport.impact.additional_cost)
+    : 0;
+  const disExtraCo2 = savedDisruptionForReport
+    ? (savedDisruptionForReport.impact.extra_co2e_kg ?? savedDisruptionForReport.impact.additional_co2e_kg)
+    : 0;
+  const disExtraTrees = savedDisruptionForReport
+    ? (savedDisruptionForReport.impact.extra_trees_equivalent ?? (disExtraCo2 > 0 ? Math.ceil(disExtraCo2 / 22) : 0))
+    : 0;
+  const disExtraCredits = parseFloat((disExtraCo2 / 1000).toFixed(2));
+
+  // Scenario metrics
+  const scenCo2Kg = savedScenarioForReport ? savedScenarioForReport.scenario.co2e_kg : 0;
+  const scenTrees = scenCo2Kg > 0 ? Math.ceil(scenCo2Kg / 22) : 0;
+  const baseTreesForScen = savedScenarioForReport ? Math.ceil(savedScenarioForReport.baseline.co2e_kg / 22) : 0;
+  const scenTreesDelta = baseTreesForScen - scenTrees;
+  const scenCreditsRequired = parseFloat((scenCo2Kg / 1000).toFixed(2));
 
   return (
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
@@ -87,7 +106,7 @@ export const ReportsPage: React.FC = () => {
           </div>
           <div className="text-right text-xs font-mono text-slate-400">
             <div>Date: {new Date(report.generated_at).toLocaleDateString()}</div>
-            <div>Dataset: {report.dataset}</div>
+            <div>Dataset: {dataset === 'uploaded' ? 'Uploaded CSV' : 'VastraGlobal Demo'}</div>
             <div>Report ID: {report.report_id}</div>
           </div>
         </div>
@@ -104,7 +123,7 @@ export const ReportsPage: React.FC = () => {
                 {formatNumber(totalCo2Tonnes, 2)} t
               </div>
               <span className="text-[10px] text-slate-400 font-mono">
-                ~{formatNumber(treesEquivalent, 0)} trees/yr
+                {formatNumber(totalCo2Kg, 0)} kg &bull; ~{formatNumber(treesEquivalent, 0)} trees/yr
               </span>
             </div>
 
@@ -144,6 +163,7 @@ export const ReportsPage: React.FC = () => {
                 <tr>
                   <th className="py-2.5 px-3">Mode</th>
                   <th className="py-2.5 px-3">Total CO₂e (kg)</th>
+                  <th className="py-2.5 px-3">Trees/yr Eq.</th>
                   <th className="py-2.5 px-3">Share (%)</th>
                   <th className="py-2.5 px-3">Audit Benchmark</th>
                 </tr>
@@ -153,6 +173,7 @@ export const ReportsPage: React.FC = () => {
                   <tr key={mode}>
                     <td className="py-2.5 px-3 font-sans font-semibold capitalize text-white">{mode}</td>
                     <td className="py-2.5 px-3 text-emerald-400">{formatNumber(data.co2e_kg, 2)}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{formatNumber(data.co2e_kg > 0 ? Math.ceil(data.co2e_kg / 22) : 0, 0)}</td>
                     <td className="py-2.5 px-3">{data.pct}%</td>
                     <td className="py-2.5 px-3 text-cyan-400">ADEME Base Carbone v2023</td>
                   </tr>
@@ -182,27 +203,37 @@ export const ReportsPage: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
                 <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-sans">Affected Shipments</span>
-                  <span className="font-bold text-white">
-                    {formatNumber(savedDisruptionForReport.impact.affected_shipments, 0)} ({savedDisruptionForReport.impact.affected_pct}%)
-                  </span>
-                </div>
-                <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
                   <span className="text-[10px] text-slate-400 block font-sans">Extra Freight Cost</span>
                   <span className="font-bold text-rose-400">
-                    {formatCurrency(savedDisruptionForReport.impact.additional_cost, currency, { showSign: true })}
+                    {formatCurrency(disExtraCost, currency, { showSign: true })}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    {formatNumber(savedDisruptionForReport.impact.affected_shipments, 0)} shipments ({savedDisruptionForReport.impact.affected_pct}%)
                   </span>
                 </div>
                 <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-sans">Extra CO₂e Surge</span>
+                  <span className="text-[10px] text-slate-400 block font-sans">Extra CO₂e &amp; Trees Eq.</span>
                   <span className="font-bold text-amber-400">
-                    +{formatNumber(savedDisruptionForReport.impact.additional_co2e_kg, 0)} kg
+                    {disExtraCo2 > 0 ? `+${formatNumber(disExtraCo2, 0)}` : formatNumber(disExtraCo2, 0)} kg
                   </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    +{formatNumber(disExtraTrees, 0)} trees/yr
+                  </span>
+                </div>
+                <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 block font-sans">Extra Carbon Credits</span>
+                  <span className="font-bold text-white">
+                    {disExtraCredits > 0 ? `+${formatNumber(disExtraCredits, 2)}` : formatNumber(disExtraCredits, 2)}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">1 credit = 1 t CO₂e</span>
                 </div>
                 <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
                   <span className="text-[10px] text-slate-400 block font-sans">Transit Delay</span>
                   <span className="font-bold text-cyan-400">
-                    +{formatNumber(savedDisruptionForReport.impact.delay_days, 1)} days
+                    {savedDisruptionForReport.impact.delay_days > 0 ? `+${formatNumber(savedDisruptionForReport.impact.delay_days, 1)}` : formatNumber(savedDisruptionForReport.impact.delay_days, 1)} days
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    ({formatNumber(savedDisruptionForReport.impact.delay_hours ?? savedDisruptionForReport.impact.additional_time_hours, 1)} hrs)
                   </span>
                 </div>
               </div>
@@ -246,21 +277,30 @@ export const ReportsPage: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
                 <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-sans">Projected CO₂e</span>
+                  <span className="text-[10px] text-slate-400 block font-sans">Projected CO₂e &amp; Trees</span>
                   <span className="font-bold text-emerald-400">
-                    {formatNumber(savedScenarioForReport.scenario.co2e_kg, 0)} kg
+                    {formatNumber(scenCo2Kg, 0)} kg
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    ~{formatNumber(scenTrees, 0)} trees/yr ({scenTreesDelta >= 0 ? `-${formatNumber(scenTreesDelta, 0)}` : `+${formatNumber(Math.abs(scenTreesDelta), 0)}`})
                   </span>
                 </div>
                 <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-sans">CO₂e Savings</span>
-                  <span className="font-bold text-emerald-300">
-                    {formatNumber(savedScenarioForReport.delta.co2e_kg, 0)} kg
-                  </span>
-                </div>
-                <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-sans">Freight Cost Impact</span>
+                  <span className="text-[10px] text-slate-400 block font-sans">Projected Freight Cost</span>
                   <span className="font-bold text-cyan-400">
+                    {formatCurrency(savedScenarioForReport.scenario.cost, currency)}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
                     {formatCurrency(savedScenarioForReport.delta.cost, currency, { showSign: true })} ({savedScenarioForReport.delta.cost_pct}%)
+                  </span>
+                </div>
+                <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 block font-sans">Credits Required</span>
+                  <span className="font-bold text-white">
+                    {formatNumber(scenCreditsRequired, 2)}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    Offset: {formatCurrency(savedScenarioForReport.scenario.carbon_cost, currency)}
                   </span>
                 </div>
                 <div className="p-2.5 rounded bg-dark-900 border border-slate-800">
@@ -268,6 +308,9 @@ export const ReportsPage: React.FC = () => {
                   <span className="font-bold text-amber-400">
                     {savedScenarioForReport.delta.time_hours > 0 ? '+' : ''}
                     {formatNumber(savedScenarioForReport.delta.time_hours, 1)} hrs
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    {savedScenarioForReport.delta.time_pct > 0 ? `+${savedScenarioForReport.delta.time_pct}%` : `${savedScenarioForReport.delta.time_pct}%`}
                   </span>
                 </div>
               </div>

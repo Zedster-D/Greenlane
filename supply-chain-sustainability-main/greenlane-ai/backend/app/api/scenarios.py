@@ -54,21 +54,24 @@ def execute_scenario(req: ScenarioRunRequest, db: Session = Depends(get_db)):
         for s in shipments
     ]
 
-    # Map general mode switch (e.g. "air" -> "sea") if specified
+    # Map general mode switch (e.g. "air" -> "sea", "road" -> "rail", "sea" -> "air", etc.) if specified
     mode_overrides = dict(req.mode_overrides or {})
-    if "air" in mode_overrides or "road" in mode_overrides:
+    transport_modes = {"road", "rail", "sea", "air"}
+    if any(k.lower() in transport_modes for k in mode_overrides.keys()):
         target_override = {}
         for s in shipment_dicts:
             for source_mode, target_mode in mode_overrides.items():
-                if s.get(f"distance_{source_mode}", 0) > 0:
-                    target_override[s["route_id"]] = target_mode
+                src = source_mode.lower()
+                if src in transport_modes and s.get(f"distance_{src}", 0) > 0:
+                    target_override[s["route_id"]] = target_mode.lower()
         mode_overrides = target_override
 
     res = run_scenario(
         shipments=shipment_dicts,
         mode_overrides=mode_overrides,
         consolidation_factor=req.consolidation_factor,
-        carbon_price=req.carbon_price
+        carbon_price=req.carbon_price,
+        shift_pct=req.shift_pct,
     )
 
     return ScenarioResponse(
@@ -76,6 +79,7 @@ def execute_scenario(req: ScenarioRunRequest, db: Session = Depends(get_db)):
         baseline=res["baseline"],
         scenario=res["scenario"],
         delta=res["delta"],
+        shift_pct=req.shift_pct,
         consolidation_factor=req.consolidation_factor,
         carbon_price=req.carbon_price,
         timestamp=datetime.utcnow().isoformat()

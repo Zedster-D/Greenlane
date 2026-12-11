@@ -43,9 +43,9 @@ export const AICopilotDrawer: React.FC = () => {
   };
 
   const quickPrompts = [
-    "Why are emissions so high?",
-    "Simulate shifting air shipments to sea freight",
-    "How can we reduce emissions by 25%?",
+    "What is my total carbon footprint?",
+    "Which route emits the most?",
+    "Simulate shifting air to sea",
     "Simulate a port disruption at Rotterdam",
   ];
 
@@ -65,7 +65,9 @@ export const AICopilotDrawer: React.FC = () => {
                   TOOL CALLING ACTIVE
                 </span>
               </h2>
-              <p className="text-[11px] text-slate-400">Context: {dataset === 'demo' ? 'VastraGlobal Demo' : 'Original CSV'}</p>
+              <p className="text-[11px] text-slate-400">
+                Context: {dataset === 'demo' ? 'VastraGlobal Demo' : dataset === 'uploaded' ? 'Uploaded Custom CSV' : 'Original CSV'}
+              </p>
             </div>
           </div>
           <button
@@ -81,11 +83,10 @@ export const AICopilotDrawer: React.FC = () => {
           {messages.map((m, idx) => (
             <div key={idx} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
               <div
-                className={`max-w-[90%] rounded-xl p-3.5 text-xs leading-relaxed ${
-                  m.role === 'user'
+                className={`max-w-[90%] rounded-xl p-3.5 text-xs leading-relaxed ${m.role === 'user'
                     ? 'bg-brand-500 text-white shadow-glow-emerald rounded-tr-none'
                     : 'bg-dark-850 border border-slate-800 text-slate-200 rounded-tl-none'
-                }`}
+                  }`}
               >
                 <div className="whitespace-pre-line font-sans prose prose-invert prose-xs">
                   {m.content}

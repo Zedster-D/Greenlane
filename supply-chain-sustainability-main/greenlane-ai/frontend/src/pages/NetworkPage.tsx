@@ -1,22 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { api, NetworkData, MapNode, MapEdge } from '../api/client';
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
+import { formatCurrency, formatNumber } from '../utils/currency';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { Globe, MapPin, Navigation, ArrowRight, ShieldAlert, Layers, Activity } from 'lucide-react';
+import { Globe, Navigation, ArrowRight } from 'lucide-react';
 
 // Custom Leaflet DivIcons
-const createNodeIcon = (type: string, risk: number) => {
-  const bgColor = type === 'warehouse' ? '#10b981' : type === 'port' ? '#06b6d4' : '#f59e0b';
+const createNodeIcon = (type: string) => {
+  const bgColor = type === 'warehouse' || type === 'factory' ? '#10b981' : type === 'port' ? '#06b6d4' : '#f59e0b';
   return L.divIcon({
     className: 'custom-map-pin',
     html: `
       <div style="
-        width: 18px; 
-        height: 18px; 
-        background: ${bgColor}; 
-        border: 2px solid #ffffff; 
-        border-radius: 50%; 
+        width: 18px;
+        height: 18px;
+        background: ${bgColor};
+        border: 2px solid #ffffff;
+        border-radius: 50%;
         box-shadow: 0 0 12px ${bgColor};
       "></div>
     `,
@@ -25,8 +26,22 @@ const createNodeIcon = (type: string, risk: number) => {
   });
 };
 
+// Auto-fit map viewport to loaded nodes
+const FitBoundsController: React.FC<{ nodes: MapNode[]; dataset: string }> = ({ nodes, dataset }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (nodes.length > 1) {
+      const bounds = L.latLngBounds(nodes.map(n => [n.latitude, n.longitude] as [number, number]));
+      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 6 });
+    } else if (nodes.length === 1) {
+      map.setView([nodes[0].latitude, nodes[0].longitude], 5);
+    }
+  }, [nodes, dataset, map]);
+  return null;
+};
+
 export const NetworkPage: React.FC = () => {
-  const { dataset } = useApp();
+  const { dataset, currency } = useApp();
   const [network, setNetwork] = useState<NetworkData | null>(null);
   const [selectedNode, setSelectedNode] = useState<MapNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<MapEdge | null>(null);
@@ -34,6 +49,8 @@ export const NetworkPage: React.FC = () => {
 
   useEffect(() => {
     setLoading(true);
+    setSelectedNode(null);
+    setSelectedEdge(null);
     api.getNetwork(dataset)
       .then(data => {
         setNetwork(data);
@@ -52,8 +69,8 @@ export const NetworkPage: React.FC = () => {
     air: '#f43f5e',
   };
 
-  const centerCoords: [number, number] = dataset === 'demo' ? [25.0, 45.0] : [48.8566, 2.3522];
-  const zoomLevel = dataset === 'demo' ? 3 : 5;
+  const centerCoords: [number, number] = dataset === 'original' ? [48.8566, 2.3522] : [25.0, 45.0];
+  const zoomLevel = dataset === 'original' ? 5 : 3;
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -65,7 +82,7 @@ export const NetworkPage: React.FC = () => {
             <span>Interactive Multi-Modal Supply Chain Network</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Real-time geospatial visualization of origin clusters, transit hubs, container ports, and delivery nodes.
+            Geospatial visualization of origin clusters, transit ports, and delivery lanes for the active dataset.
           </p>
         </div>
 
@@ -92,7 +109,7 @@ export const NetworkPage: React.FC = () => {
               scrollWheelZoom={true}
               style={{ height: '100%', width: '100%' }}
             >
-              {/* Dark Map Tiles (High Performance & Clean — Zero API Key Required) */}
+              <FitBoundsController nodes={network.nodes} dataset={dataset} />
               <TileLayer
                 attribution='&copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, DeLorme, NAVTEQ'
                 url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
@@ -100,44 +117,56 @@ export const NetworkPage: React.FC = () => {
               />
 
               {/* Draw Route Polylines */}
-              {network.edges.map((edge) => (
-                <Polyline
-                  key={edge.id}
-                  positions={[edge.origin_coords, edge.destination_coords]}
-                  pathOptions={{
-                    color: MODE_COLORS[edge.primary_mode] || '#10b981',
-                    weight: edge.primary_mode === 'air' ? 2.5 : 2,
-                    opacity: 0.75,
-                    dashArray: edge.primary_mode === 'air' ? '5, 8' : undefined,
-                  }}
-                  eventHandlers={{
-                    click: () => setSelectedEdge(edge),
-                  }}
-                >
-                  <Popup>
-                    <div className="p-1 space-y-1 text-xs">
-                      <div className="font-bold text-white flex items-center space-x-1">
-                        <span>{edge.origin_name}</span>
-                        <ArrowRight className="w-3 h-3 text-slate-400" />
-                        <span>{edge.destination_name}</span>
+              {network.edges.map((edge) => {
+                const modeKey = edge.primary_mode.toLowerCase();
+                return (
+                  <Polyline
+                    key={edge.id}
+                    positions={[edge.origin_coords, edge.destination_coords]}
+                    pathOptions={{
+                      color: MODE_COLORS[modeKey] || '#10b981',
+                      weight: modeKey === 'air' ? 2.5 : 2.5,
+                      opacity: 0.8,
+                      dashArray: modeKey === 'air' ? '5, 8' : undefined,
+                    }}
+                    eventHandlers={{
+                      click: () => {
+                        setSelectedEdge(edge);
+                        setSelectedNode(null);
+                      },
+                    }}
+                  >
+                    <Popup>
+                      <div className="p-1 space-y-1 text-xs">
+                        <div className="font-bold text-white flex items-center space-x-1">
+                          <span>{edge.origin_name}</span>
+                          <ArrowRight className="w-3 h-3 text-slate-400" />
+                          <span>{edge.destination_name}</span>
+                        </div>
+                        <div className="text-slate-300 capitalize">Mode: <strong>{edge.primary_mode}</strong></div>
+                        <div className="text-slate-300">Distance: {formatNumber(edge.distance_km, 0)} km</div>
+                        <div className="text-emerald-400 font-bold font-mono">Emissions: {formatNumber(edge.total_co2_kg, 0)} kg CO₂e</div>
+                        {edge.freight_cost_eur !== undefined && (
+                          <div className="text-cyan-400 font-mono">Freight Cost: {formatCurrency(edge.freight_cost_eur, currency)}</div>
+                        )}
+                        <div className="text-slate-400">{formatNumber(edge.shipment_count, 0)} shipments</div>
                       </div>
-                      <div className="text-slate-300 capitalize">Mode: <strong>{edge.primary_mode}</strong></div>
-                      <div className="text-slate-300">Distance: {edge.distance_km} km</div>
-                      <div className="text-emerald-400 font-bold font-mono">Emissions: {edge.total_co2_kg.toLocaleString()} kg CO₂e</div>
-                      <div className="text-slate-400">{edge.shipment_count} shipments</div>
-                    </div>
-                  </Popup>
-                </Polyline>
-              ))}
+                    </Popup>
+                  </Polyline>
+                );
+              })}
 
               {/* Draw Nodes */}
               {network.nodes.map((node) => (
                 <Marker
                   key={node.id}
                   position={[node.latitude, node.longitude]}
-                  icon={createNodeIcon(node.location_type, node.risk_score)}
+                  icon={createNodeIcon(node.location_type)}
                   eventHandlers={{
-                    click: () => setSelectedNode(node),
+                    click: () => {
+                      setSelectedNode(node);
+                      setSelectedEdge(null);
+                    },
                   }}
                 >
                   <Popup>
@@ -145,8 +174,8 @@ export const NetworkPage: React.FC = () => {
                       <div className="font-bold text-white">{node.name}</div>
                       <div className="text-slate-400">{node.city}, {node.country}</div>
                       <div className="text-slate-300 capitalize">Type: {node.location_type}</div>
-                      <div className="text-emerald-400 font-mono font-bold">Node CO₂e: {node.total_co2_kg.toLocaleString()} kg</div>
-                      <div className="text-slate-300">Flow: {node.inbound_shipments + node.outbound_shipments} shipments</div>
+                      <div className="text-emerald-400 font-mono font-bold">Inbound CO₂e: {formatNumber(node.total_co2_kg, 0)} kg</div>
+                      <div className="text-slate-300">Flow: {formatNumber(node.inbound_shipments + node.outbound_shipments, 0)} shipments</div>
                     </div>
                   </Popup>
                 </Marker>
@@ -155,7 +184,7 @@ export const NetworkPage: React.FC = () => {
           )}
         </div>
 
-        {/* Side Panel: Selected Node / Edge Details & League Table */}
+        {/* Side Panel: Corridor Inspector & Network Nodes */}
         <div className="space-y-4">
           <div className="glass-panel p-4 rounded-xl">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center space-x-1.5">
@@ -179,14 +208,29 @@ export const NetworkPage: React.FC = () => {
                   </div>
                   <div className="p-2 rounded bg-dark-850 border border-slate-800">
                     <span className="text-[10px] text-slate-400">Distance</span>
-                    <div className="font-bold text-white font-mono">{selectedEdge.distance_km} km</div>
+                    <div className="font-bold text-white font-mono">{formatNumber(selectedEdge.distance_km, 0)} km</div>
                   </div>
                 </div>
 
                 <div className="p-2.5 rounded bg-dark-850 border border-slate-800">
                   <span className="text-[10px] text-slate-400">Total Carbon Impact</span>
                   <div className="text-sm font-bold text-emerald-400 font-mono">
-                    {selectedEdge.total_co2_kg.toLocaleString()} kg CO₂e
+                    {formatNumber(selectedEdge.total_co2_kg, 0)} kg CO₂e
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2 rounded bg-dark-850 border border-slate-800">
+                    <span className="text-[10px] text-slate-400">Freight Cost</span>
+                    <div className="font-bold text-cyan-400 font-mono">
+                      {formatCurrency(selectedEdge.freight_cost_eur || 0, currency)}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-dark-850 border border-slate-800">
+                    <span className="text-[10px] text-slate-400">Shipments</span>
+                    <div className="font-bold text-white font-mono">
+                      {formatNumber(selectedEdge.shipment_count, 0)}
+                    </div>
                   </div>
                 </div>
 
@@ -197,9 +241,33 @@ export const NetworkPage: React.FC = () => {
                   </span>
                 </div>
               </div>
+            ) : selectedNode ? (
+              <div className="space-y-2.5 text-xs">
+                <div className="p-2.5 rounded-lg bg-dark-850 border border-slate-700">
+                  <span className="text-[10px] text-slate-400 font-mono">SELECTED HUB</span>
+                  <div className="font-semibold text-white mt-0.5">{selectedNode.name}</div>
+                  <div className="text-[11px] text-slate-400">{selectedNode.city}, {selectedNode.country}</div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2 rounded bg-dark-850 border border-slate-800">
+                    <span className="text-[10px] text-slate-400">Inbound</span>
+                    <div className="font-bold text-white font-mono">{selectedNode.inbound_shipments}</div>
+                  </div>
+                  <div className="p-2 rounded bg-dark-850 border border-slate-800">
+                    <span className="text-[10px] text-slate-400">Outbound</span>
+                    <div className="font-bold text-white font-mono">{selectedNode.outbound_shipments}</div>
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-dark-850 border border-slate-800">
+                  <span className="text-[10px] text-slate-400">Node Inbound CO₂e</span>
+                  <div className="text-sm font-bold text-emerald-400 font-mono">
+                    {formatNumber(selectedNode.total_co2_kg, 0)} kg
+                  </div>
+                </div>
+              </div>
             ) : (
               <p className="text-xs text-slate-400 leading-relaxed">
-                Click any line or glowing pin on the map to inspect route carbon, distance, freight throughput, and vulnerability rating.
+                Click any line or glowing pin on the map to inspect route carbon, freight cost, distance, shipment count, and vulnerability rating.
               </p>
             )}
           </div>
@@ -208,11 +276,14 @@ export const NetworkPage: React.FC = () => {
           {network && (
             <div className="glass-panel p-4 rounded-xl">
               <h4 className="text-xs font-semibold text-white mb-2">Network Nodes ({network.nodes.length})</h4>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                 {network.nodes.map(n => (
                   <div
                     key={n.id}
-                    onClick={() => setSelectedNode(n)}
+                    onClick={() => {
+                      setSelectedNode(n);
+                      setSelectedEdge(null);
+                    }}
                     className="p-2 rounded bg-dark-850 hover:bg-dark-800 border border-slate-800/80 flex items-center justify-between text-xs cursor-pointer transition-colors"
                   >
                     <div>
@@ -220,7 +291,7 @@ export const NetworkPage: React.FC = () => {
                       <span className="text-[10px] text-slate-400 capitalize">{n.location_type}</span>
                     </div>
                     <span className="font-mono text-emerald-400 text-[11px]">
-                      {(n.total_co2_kg / 1000).toFixed(1)} t
+                      {formatNumber(n.total_co2_kg / 1000, 1)} t
                     </span>
                   </div>
                 ))}

@@ -18,6 +18,10 @@ class KPISummary(BaseModel):
     total_distance_km: float
     avg_co2e_per_tonne_km: float
     shadow_carbon_cost: float
+    total_freight_cost: float = 0.0
+    carbon_credit_cost: float = 0.0
+    carbon_credits_required: float = 0.0
+    trees_equivalent: int = 0
     currency: str = "EUR"
     data_quality_pct: Dict[str, float]
     top_emitter_mode: str
@@ -62,6 +66,7 @@ class RouteSummary(BaseModel):
     total_weight_tonnes: float
     primary_mode: str
     risk_score: float
+    freight_cost_eur: float = 0.0
 
 
 # ── Network Map Schemas ──────────────────────────────────────────────────────
@@ -94,6 +99,7 @@ class MapEdge(BaseModel):
     total_co2_kg: float
     shipment_count: int
     risk_score: float
+    freight_cost_eur: float = 0.0
 
 
 class NetworkData(BaseModel):
@@ -139,6 +145,7 @@ class ShipmentListResponse(BaseModel):
 class ScenarioRunRequest(BaseModel):
     name: Optional[str] = "Custom Simulation"
     mode_overrides: Optional[Dict[str, str]] = Field(default_factory=dict) # e.g. {"air": "sea"} or route_id -> mode
+    shift_pct: float = Field(default=100.0, ge=0.0, le=100.0)
     consolidation_factor: float = Field(default=1.0, ge=0.1, le=2.0)
     carbon_price: float = Field(default=50.0, ge=0.0)
     dataset: str = "demo"
@@ -149,6 +156,7 @@ class ScenarioResponse(BaseModel):
     baseline: Dict[str, float]
     scenario: Dict[str, float]
     delta: Dict[str, float]
+    shift_pct: float = 100.0
     consolidation_factor: float
     carbon_price: float
     timestamp: str

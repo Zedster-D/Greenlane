@@ -7,6 +7,7 @@ to provide instant, data-grounded insights, what-if evaluations, and action plan
 
 from __future__ import annotations
 import json
+import math
 import re
 from typing import Dict, Any, List, Tuple
 from sqlalchemy.orm import Session
@@ -34,18 +35,35 @@ class CopilotAgent:
     # ── Tool Definitions ─────────────────────────────────────────────────────
 
     def tool_get_total_emissions(self) -> Dict[str, Any]:
-        """Fetch total emissions, weight, distance, and shadow carbon cost."""
+        """Fetch total emissions, weight, distance, freight cost, and carbon credit cost."""
         shipments = self.db.query(Shipment).filter(Shipment.dataset == self.dataset).all()
         total_co2 = sum(s.co2_total for s in shipments)
         total_weight = sum(s.weight_kg for s in shipments) / 1000.0
         total_dist = sum(s.distance_road + s.distance_rail + s.distance_sea + s.distance_air for s in shipments)
-        shadow_cost = calculate_carbon_cost(total_co2, 50.0)
+        credit_cost = calculate_carbon_cost(total_co2, 50.0)
+        trees_eq = math.ceil(total_co2 / 22.0) if total_co2 > 0 else 0
+
+        total_freight_cost = 0.0
+        for s in shipments:
+            if self.dataset == "uploaded" and s.euros is not None and s.euros > 0:
+                total_freight_cost += float(s.euros)
+            else:
+                w_t = (s.weight_kg or 0.0) / 1000.0
+                total_freight_cost += w_t * (
+                    (s.distance_road or 0.0) * 1.20
+                    + (s.distance_rail or 0.0) * 0.60
+                    + (s.distance_sea or 0.0) * 0.15
+                    + (s.distance_air or 0.0) * 4.50
+                )
 
         # Mode breakdown
         road_co2 = sum(s.co2_road for s in shipments)
         rail_co2 = sum(s.co2_rail for s in shipments)
         sea_co2 = sum(s.co2_sea for s in shipments)
         air_co2 = sum(s.co2_air for s in shipments)
+        mode_map = {"road": road_co2, "rail": rail_co2, "sea": sea_co2, "air": air_co2}
+        top_mode = max(mode_map, key=mode_map.get) if total_co2 > 0 else "road"
+        top_mode_pct = round((mode_map[top_mode] / total_co2 * 100) if total_co2 else 0, 1)
 
         return {
             "total_co2e_kg": round(total_co2, 2),
@@ -53,7 +71,12 @@ class CopilotAgent:
             "total_shipments": len(shipments),
             "total_weight_tonnes": round(total_weight, 2),
             "total_distance_km": round(total_dist, 1),
-            "shadow_carbon_cost_eur": round(shadow_cost, 2),
+            "total_freight_cost_eur": round(total_freight_cost, 2),
+            "carbon_credit_cost_eur": round(credit_cost, 2),
+            "shadow_carbon_cost_eur": round(credit_cost, 2),
+            "trees_equivalent": trees_eq,
+            "top_mode": top_mode,
+            "top_mode_pct": top_mode_pct,
             "mode_co2_kg": {
                 "road": round(road_co2, 2),
                 "rail": round(rail_co2, 2),
@@ -67,6 +90,7 @@ class CopilotAgent:
     def tool_get_top_emitters(self, limit: int = 5) -> List[Dict[str, Any]]:
         """Identify highest emitting routes and destinations."""
         results = self.db.query(
+            Shipment.origin_city,
             Shipment.destination_city,
             Shipment.destination_country,
             func.sum(Shipment.co2_total).label("co2"),
@@ -75,13 +99,14 @@ class CopilotAgent:
         ).filter(
             Shipment.dataset == self.dataset
         ).group_by(
-            Shipment.destination_city, Shipment.destination_country
+            Shipment.origin_city, Shipment.destination_city, Shipment.destination_country
         ).order_by(
             func.sum(Shipment.co2_total).desc()
         ).limit(limit).all()
 
         return [
             {
+                "route": f"{r.origin_city} -> {r.destination_city}",
                 "destination": f"{r.destination_city}, {r.destination_country}",
                 "co2e_kg": round(r.co2, 2),
                 "co2e_tonnes": round(r.co2 / 1000.0, 2),
@@ -190,8 +215,8 @@ class CopilotAgent:
         msg_lower = user_msg.lower()
         tool_calls = []
 
-        # Intent 1: Why are emissions high / Breakdown / Summary
-        if any(w in msg_lower for w in ["why", "high", "breakdown", "overview", "total", "summary", "carbon"]):
+        # Intent 1: Why are emissions high / Breakdown / Summary / Top routes / Footprint
+        if any(w in msg_lower for w in ["why", "high", "breakdown", "overview", "total", "summary", "carbon", "footprint", "route", "lane", "which", "most", "emit", "tree", "credit", "cost"]):
             tot = self.tool_get_total_emissions()
             top = self.tool_get_top_emitters(3)
             tool_calls.append({"tool": "get_total_emissions", "parameters": {}, "result": tot})
@@ -201,29 +226,49 @@ class CopilotAgent:
                 reply = (
                     f"### 📊 Total Carbon Footprint Analysis\n\n"
                     f"- **Total Scope 3 Transport Emissions**: **{tot['total_co2e_tonnes']:,} tonnes CO₂e** ({tot['total_co2e_kg']:,} kg)\n"
-                    f"- **Total Freight Volume**: {tot['total_weight_tonnes']:,} tonnes across **{tot['total_shipments']} shipments**\n"
-                    f"- **Shadow Carbon Cost** (@ €50/tonne): **€{tot['shadow_carbon_cost_eur']:,}**\n\n"
+                    f"- **Tree Offset Equivalent**: **~{tot['trees_equivalent']:,} mature trees/year** (22 kg CO₂/tree)\n"
+                    f"- **Freight Logistics Cost**: **€{tot['total_freight_cost_eur']:,}** across **{tot['total_shipments']} shipments** ({tot['total_weight_tonnes']:,} t)\n"
+                    f"- **Carbon Credit Offset Cost** (@ €50/t): **€{tot['carbon_credit_cost_eur']:,}** ({tot['total_co2e_tonnes']:,} credits)\n\n"
                     f"#### 🔍 Key Driver: The Air Freight Anomaly\n"
-                    f"Air freight accounts for only **~10% of total shipments**, but generates **{tot['air_freight_emissions_share_pct']}% of your total carbon emissions** ({tot['mode_co2_kg']['air']:,} kg CO₂e). "
-                    f"This is driven by high emission intensity (2.1 kg CO₂e/t·km ADEME factor).\n\n"
-                    f"#### 🎯 Top Destination Footprints\n"
-                    + "\n".join([f"- **{t['destination']}**: {t['co2e_tonnes']} t CO₂e ({t['shipments']} shipments)" for t in top])
-                    + "\n\n**Recommended Action**: Consider simulating an **Air-to-Sea mode shift** or running the **Pareto Optimizer** to reduce emissions by 20–40% without compromising delivery SLAs."
+                    f"Air freight generates **{tot['air_freight_emissions_share_pct']}% of your total carbon emissions** ({tot['mode_co2_kg']['air']:,} kg CO₂e) "
+                    f"driven by high emission intensity (2.1 kg CO₂e/t·km ADEME factor).\n\n"
+                    f"#### 🎯 Top Emitting Corridors\n"
+                    + "\n".join([f"- **{t['route']}**: {t['co2e_tonnes']} t CO₂e ({t['shipments']} shipments)" for t in top])
+                    + "\n\n**Recommended Action**: Run an **Air-to-Sea mode shift** in the Unified What-If & Trade-Off Simulator to cut emissions and freight cost."
+                )
+            elif self.dataset == "uploaded":
+                top_mode = tot["top_mode"]
+                top_route_line = (
+                    f"**{top[0]['route']}** ({top[0]['co2e_kg']:,} kg CO₂e across {top[0]['shipments']} shipments)"
+                    if top else "N/A"
+                )
+                reply = (
+                    f"### 📊 Uploaded CSV Carbon Footprint Analysis\n\n"
+                    f"- **Total Scope 3 Transport Emissions**: **{tot['total_co2e_tonnes']:,} tonnes CO₂e** ({tot['total_co2e_kg']:,} kg)\n"
+                    f"- **Tree Offset Equivalent**: **~{tot['trees_equivalent']:,} mature trees/year** (1 tree ≈ 22 kg CO₂/yr)\n"
+                    f"- **Total Freight Logistics Cost**: **€{tot['total_freight_cost_eur']:,}** across **{tot['total_shipments']:,} shipments** ({tot['total_weight_tonnes']:,} t)\n"
+                    f"- **Carbon Credit Offset Cost** (@ €50/credit): **€{tot['carbon_credit_cost_eur']:,}** ({tot['total_co2e_tonnes']:,} credits)\n"
+                    f"- **Top Emitting Mode**: **{top_mode.upper()}** ({tot['top_mode_pct']}% of total CO₂e)\n"
+                    f"- **Highest Emitting Corridor**: {top_route_line}\n\n"
+                    f"#### 🎯 Top Emitting Corridors\n"
+                    + "\n".join([f"- **{t['route']}**: {t['co2e_kg']:,} kg CO₂e ({t['shipments']} shipments, {t['weight_tonnes']} t)" for t in top])
+                    + "\n\n**Recommended Action**: Test shifting high-emission **Air** or **Road** lanes to **Sea** or **Rail** in the What-If Simulator."
                 )
             else:
                 reply = (
                     f"### 📊 Baseline Emissions Overview (Original Dataset)\n\n"
                     f"- **Total Scope 3 Transport Emissions**: **{tot['total_co2e_kg']:,} kg CO₂e** ({tot['total_co2e_tonnes']} t)\n"
-                    f"- **Shipment Count**: {tot['total_shipments']:,} order lines\n"
+                    f"- **Tree Offset Equivalent**: **~{tot['trees_equivalent']:,} mature trees/year**\n"
+                    f"- **Total Freight Cost**: **€{tot['total_freight_cost_eur']:,}** across **{tot['total_shipments']:,} order lines**\n"
                     f"- **Dominant Mode**: **Road freight represents {tot['mode_co2_kg']['road']:,} kg CO₂e (99.8%)** from the Paris area distribution center to regional customers.\n\n"
-                    f"#### 🎯 Top Emitter Destinations\n"
-                    + "\n".join([f"- **{t['destination']}**: {t['co2e_kg']} kg CO₂e ({t['shipments']} shipments)" for t in top])
+                    f"#### 🎯 Top Emitter Corridors\n"
+                    + "\n".join([f"- **{t['route']}**: {t['co2e_kg']} kg CO₂e ({t['shipments']} shipments)" for t in top])
                     + "\n\n**Recommended Action**: Explore load consolidation and regional rail freight corridors to cut road emissions."
                 )
 
             suggested = [
-                "How can we reduce emissions by 25%?",
-                "Simulate shifting air shipments to sea freight",
+                "Simulate shifting air to sea",
+                "Which route emits the most?",
                 "What is the impact of a Rotterdam port disruption?",
             ]
             return reply, tool_calls, suggested
@@ -250,15 +295,15 @@ class CopilotAgent:
                 f"| Metric | Baseline | Scenario | Delta | % Change |\n"
                 f"|---|---|---|---|---|\n"
                 f"| **CO₂e Emissions** | {sc_res['baseline']['co2e_kg']:,} kg | {sc_res['scenario']['co2e_kg']:,} kg | **{delta_co2:,} kg** | **{delta_pct}%** |\n"
-                f"| **Logistics Cost** | €{sc_res['baseline']['cost']:,} | €{sc_res['scenario']['cost']:,} | €{delta_cost:,} | {delta_cost_pct}% |\n"
-                f"| **Shadow Carbon Cost** | €{sc_res['baseline']['carbon_cost']:,} | €{sc_res['scenario']['carbon_cost']:,} | €{sc_res['scenario']['carbon_cost'] - sc_res['baseline']['carbon_cost']:,} | {delta_pct}% |\n\n"
+                f"| **Freight Logistics Spend** | €{sc_res['baseline']['cost']:,} | €{sc_res['scenario']['cost']:,} | €{delta_cost:,} | {delta_cost_pct}% |\n"
+                f"| **Carbon Credit Offset Cost** | €{sc_res['baseline']['carbon_cost']:,} | €{sc_res['scenario']['carbon_cost']:,} | €{sc_res['scenario']['carbon_cost'] - sc_res['baseline']['carbon_cost']:,} | {delta_pct}% |\n\n"
                 f"#### 💡 Executive Takeaway\n"
-                f"By transferring non-urgent cargo to ocean transport, the company can achieve an immediate **{abs(delta_pct)}% drop in carbon footprint** while reducing total freight spend by **{abs(delta_cost_pct)}%**."
+                f"By transferring non-urgent cargo to {to_m.title()} transport, the network achieves a **{abs(delta_pct)}% change in carbon footprint** and **{abs(delta_cost_pct)}% freight spend change**."
             )
             suggested = [
-                "Run Pareto multi-objective optimization",
-                "Show supplier ESG scorecard",
-                "Generate executive PDF report",
+                "What is my total carbon footprint?",
+                "Which route emits the most?",
+                "Simulate a port closure in Rotterdam",
             ]
             return reply, tool_calls, suggested
 

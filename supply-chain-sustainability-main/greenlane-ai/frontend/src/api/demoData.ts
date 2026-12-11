@@ -19,6 +19,10 @@ export const DEMO_KPI: KPISummary = {
   total_distance_km: 425600,
   avg_co2e_per_tonne_km: 0.0175,
   shadow_carbon_cost: 14237.5,
+  total_freight_cost: 425000,
+  carbon_credit_cost: 14237.5,
+  carbon_credits_required: 284.75,
+  trees_equivalent: 12944,
   currency: "EUR",
   data_quality_pct: { MEASURED: 62, ESTIMATED: 28, ASSUMED: 10 },
   top_emitter_mode: "Air",
@@ -165,28 +169,40 @@ export const DEMO_DISRUPTION: DisruptionResponse = {
 };
 
 export const DEMO_REPORT = {
-  period: "2024-01 to 2024-12",
-  total_co2e_tonnes: 284.75,
-  total_shipments: 1247,
-  modes: DEMO_MODES,
-  top_routes: DEMO_ROUTES.slice(0, 5),
-  yoy_change_pct: -8.2,
-  carbon_cost: 14237.5,
-  recommendations: [
-    "Shift 30% of air freight to sea freight on India–Europe lanes to cut emissions by ~25%",
-    "Consolidate LTL shipments on Berlin–Paris route to improve load factors",
-    "Invest in rail infrastructure for intra-European routes to replace road transport",
-    "Implement real-time carbon tracking with IoT sensors for Tier 1 suppliers"
-  ]
+  report_id: "GL-REPORT-DEMO-001",
+  generated_at: new Date().toISOString(),
+  dataset: "demo",
+  company: "VastraGlobal Exports Ltd.",
+  standard: "GHG Protocol Corporate Value Chain (Scope 3) Standard / GLEC Framework v2.0",
+  executive_summary: {
+    total_co2e_tonnes: 284.75,
+    total_co2e_kg: 284750,
+    total_shipments: 1247,
+    total_freight_weight_tonnes: 3820,
+    total_distance_km: 425600,
+    total_freight_cost_eur: 425000,
+    carbon_credit_cost_eur: 14237.5,
+    shadow_carbon_cost_eur: 14237.5,
+    carbon_credits_required: 284.75,
+    trees_equivalent: 12944,
+  },
+  mode_breakdown: {
+    road: { co2e_kg: 89800, pct: 31.5 },
+    rail: { co2e_kg: 15800, pct: 5.5 },
+    sea: { co2e_kg: 44750, pct: 15.7 },
+    air: { co2e_kg: 134400, pct: 47.3 },
+  },
 };
 
 export function calculateDynamicScenario(payload: {
   name?: string;
   mode_overrides?: Record<string, string>;
+  shift_pct?: number;
   consolidation_factor?: number;
   carbon_price?: number;
 }): ScenarioResult {
   const consolidation = payload.consolidation_factor ?? 0.90;
+  const shiftFrac = (payload.shift_pct ?? 100) / 100;
   const carbonPrice = payload.carbon_price ?? 50.0;
   const overrides = payload.mode_overrides || {};
 
@@ -209,33 +225,33 @@ export function calculateDynamicScenario(payload: {
     const to = toMode.toLowerCase();
 
     if (from === 'air' && to === 'sea') {
-      co2Multiplier -= 0.44; // Drastic carbon drop
-      costMultiplier -= 0.32; // Cheaper
-      timeMultiplier += 0.45; // Longer lead time
+      co2Multiplier -= 0.44 * shiftFrac;
+      costMultiplier -= 0.32 * shiftFrac;
+      timeMultiplier += 0.45 * shiftFrac;
     } else if (from === 'air' && to === 'rail') {
-      co2Multiplier -= 0.42;
-      costMultiplier -= 0.28;
-      timeMultiplier += 0.25;
+      co2Multiplier -= 0.42 * shiftFrac;
+      costMultiplier -= 0.28 * shiftFrac;
+      timeMultiplier += 0.25 * shiftFrac;
     } else if (from === 'air' && to === 'road') {
-      co2Multiplier -= 0.35;
-      costMultiplier -= 0.20;
-      timeMultiplier += 0.15;
+      co2Multiplier -= 0.35 * shiftFrac;
+      costMultiplier -= 0.20 * shiftFrac;
+      timeMultiplier += 0.15 * shiftFrac;
     } else if (from === 'road' && to === 'rail') {
-      co2Multiplier -= 0.19;
-      costMultiplier -= 0.08;
-      timeMultiplier += 0.05;
+      co2Multiplier -= 0.19 * shiftFrac;
+      costMultiplier -= 0.08 * shiftFrac;
+      timeMultiplier += 0.05 * shiftFrac;
     } else if (from === 'road' && to === 'sea') {
-      co2Multiplier -= 0.24;
-      costMultiplier -= 0.15;
-      timeMultiplier += 0.30;
+      co2Multiplier -= 0.24 * shiftFrac;
+      costMultiplier -= 0.15 * shiftFrac;
+      timeMultiplier += 0.30 * shiftFrac;
     } else if (from === 'sea' && to === 'air') {
-      co2Multiplier += 0.50;
-      costMultiplier += 0.40;
-      timeMultiplier -= 0.40;
+      co2Multiplier += 0.50 * shiftFrac;
+      costMultiplier += 0.40 * shiftFrac;
+      timeMultiplier -= 0.40 * shiftFrac;
     } else if (from === 'road' && to === 'air') {
-      co2Multiplier += 0.45;
-      costMultiplier += 0.35;
-      timeMultiplier -= 0.20;
+      co2Multiplier += 0.45 * shiftFrac;
+      costMultiplier += 0.35 * shiftFrac;
+      timeMultiplier -= 0.20 * shiftFrac;
     }
   }
 

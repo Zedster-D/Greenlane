@@ -35,12 +35,23 @@ def get_route_emissions(dataset: str = Query("demo"), db: Session = Depends(get_
                 "origin_country": s.origin_country or "Unknown",
                 "destination_country": s.destination_country or "Unknown",
                 "co2e_kg": 0.0,
+                "freight_cost_eur": 0.0,
                 "shipment_count": 0,
                 "weight_kg": 0.0,
                 "modes": set(),
             }
         g = route_groups[key]
         g["co2e_kg"] += s.co2_total
+        if dataset == "uploaded" and s.euros is not None and s.euros > 0:
+            g["freight_cost_eur"] += float(s.euros)
+        else:
+            w_t = (s.weight_kg or 0.0) / 1000.0
+            g["freight_cost_eur"] += w_t * (
+                (s.distance_road or 0.0) * 1.20
+                + (s.distance_rail or 0.0) * 0.60
+                + (s.distance_sea or 0.0) * 0.15
+                + (s.distance_air or 0.0) * 4.50
+            )
         g["shipment_count"] += 1
         g["weight_kg"] += s.weight_kg
         if s.distance_air > 0: g["modes"].add("air")
@@ -50,7 +61,7 @@ def get_route_emissions(dataset: str = Query("demo"), db: Session = Depends(get_
 
     results = []
     for key, g in route_groups.items():
-        pmode = "air" if "air" in g["modes"] else "sea" if "sea" in g["modes"] else "road"
+        pmode = "air" if "air" in g["modes"] else "sea" if "sea" in g["modes"] else "rail" if "rail" in g["modes"] else "road"
         risk = 0.35 if pmode == "sea" else 0.15 if pmode == "air" else 0.20
         results.append(RouteSummary(
             route_id=g["route_id"],
@@ -63,7 +74,8 @@ def get_route_emissions(dataset: str = Query("demo"), db: Session = Depends(get_
             shipment_count=g["shipment_count"],
             total_weight_tonnes=round(g["weight_kg"] / 1000.0, 2),
             primary_mode=pmode,
-            risk_score=risk
+            risk_score=risk,
+            freight_cost_eur=round(g["freight_cost_eur"], 2),
         ))
 
     results.sort(key=lambda r: r.co2e_kg, reverse=True)

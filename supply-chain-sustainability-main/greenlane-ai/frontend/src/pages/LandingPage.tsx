@@ -61,8 +61,8 @@ export const LandingPage: React.FC = () => {
             </h1>
 
             <p className="mt-6 text-base sm:text-lg text-slate-300 max-w-3xl mx-auto leading-relaxed">
-              Transform raw logistics shipments into decision-grade Scope 3 emissions intelligence.
-              Simulate modal shifts, solve Pareto multi-objective plans, and stress-test disruptions in real time.
+              Transform raw logistics shipments or your own CSV into decision-grade Scope 3 emissions intelligence.
+              Map global corridors, run unified trade-off simulations, stress-test disruptions, and generate audit-ready reports.
             </p>
 
             <div className="mt-10 flex flex-wrap justify-center gap-4">
@@ -95,9 +95,9 @@ export const LandingPage: React.FC = () => {
                 <span className="text-[11px] text-cyan-400 font-medium">Full audit provenance</span>
               </div>
               <div className="glass-panel p-4 rounded-xl text-left border-l-2 border-l-amber-400">
-                <span className="text-xs text-slate-400 uppercase font-mono">Pareto Optimizer</span>
-                <div className="text-2xl font-bold font-mono text-white mt-1">&le; 0.2s</div>
-                <span className="text-[11px] text-amber-400 font-medium">Multi-objective solve</span>
+                <span className="text-xs text-slate-400 uppercase font-mono">Trade-Off Simulator</span>
+                <div className="text-2xl font-bold font-mono text-white mt-1">Real-Time</div>
+                <span className="text-[11px] text-amber-400 font-medium">Mode shift &amp; FCL bundling</span>
               </div>
               <div className="glass-panel p-4 rounded-xl text-left border-l-2 border-l-rose-400">
                 <span className="text-xs text-slate-400 uppercase font-mono">Disruption Simulator</span>
@@ -130,9 +130,9 @@ export const LandingPage: React.FC = () => {
               <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center mb-4">
                 <Sliders className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-semibold text-white mb-2">What-If Simulation Lab</h3>
+              <h3 className="text-base font-semibold text-white mb-2">Unified Trade-Off Simulator</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Test modal shifts (Air➔Sea, Road➔Rail), load consolidation multipliers, and shadow carbon pricing with live delta recalculations.
+                Test modal shifts (Air➔Sea, Road➔Rail), shift percentages, FCL load bundling, and carbon credit pricing with instant deltas.
               </p>
             </div>
 
@@ -142,7 +142,7 @@ export const LandingPage: React.FC = () => {
               </div>
               <h3 className="text-base font-semibold text-white mb-2">AI Sustainability Copilot</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Conversational assistant that autonomously executes carbon queries, Pareto optimizations, and risk evaluations without hallucinations.
+                Slide-over assistant that queries your active dataset (including uploaded CSVs) and runs deterministic carbon &amp; scenario tools.
               </p>
             </div>
           </div>

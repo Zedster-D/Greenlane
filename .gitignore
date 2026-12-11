@@ -24,6 +24,7 @@ yarn-debug.log*
 # Environment & OS
 .env
 .env.local
+.vercel
 .DS_Store
 .idea/
 .vscode/

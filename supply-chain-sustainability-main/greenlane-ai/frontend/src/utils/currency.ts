@@ -60,7 +60,15 @@ export const convertToEUR = (amountInTarget: number, targetCurrency: string = 'E
 };
 
 /**
- * Format a EUR amount into the target currency formatted string
+ * Format a numeric metric consistently using Intl.NumberFormat
+ */
+export const formatNumber = (value: number, maximumFractionDigits = 2): string => {
+  if (isNaN(value) || value === null || value === undefined) return '0';
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits }).format(value);
+};
+
+/**
+ * Format a EUR amount into the target currency formatted string using Intl.NumberFormat
  */
 export const formatCurrency = (
   amountInEUR: number,
@@ -88,19 +96,19 @@ export const formatCurrency = (
     return `${sign}${symbol}${(converted / 1000).toFixed(1)}k`;
   }
 
-  const formattedNumber = converted.toLocaleString(undefined, {
+  const formattedNumber = new Intl.NumberFormat(undefined, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  });
+  }).format(converted);
 
   return `${sign}${symbol}${formattedNumber}`;
 };
 
 /**
- * Format a carbon price (e.g. €50/t or ₹4,500/t)
+ * Format a carbon credit price (e.g. €50/credit or ₹4,525/credit)
  */
 export const formatCarbonPrice = (priceInEUR: number, targetCurrency: string = 'EUR'): string => {
   const symbol = getCurrencySymbol(targetCurrency);
   const converted = Math.round(convertFromEUR(priceInEUR, targetCurrency));
-  return `${symbol}${converted.toLocaleString()}/t CO₂e`;
+  return `${symbol}${new Intl.NumberFormat().format(converted)}/credit`;
 };

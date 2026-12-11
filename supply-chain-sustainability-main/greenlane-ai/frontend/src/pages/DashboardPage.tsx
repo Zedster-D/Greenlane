@@ -1,23 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { api, KPISummary, MonthlyEmission, ModeBreakdown, RouteSummary, ScenarioResult } from '../api/client';
-import { formatCurrency, formatCarbonPrice } from '../utils/currency';
+import { formatCurrency, formatCarbonPrice, formatNumber } from '../utils/currency';
 import { MetricCard } from '../components/common/MetricCard';
-import { QualityBadge } from '../components/common/QualityBadge';
 import {
   Cloud,
   Truck,
   DollarSign,
-  TrendingDown,
   AlertTriangle,
-  Scale,
   Sparkles,
   ArrowRight,
-  ShieldCheck,
   Sliders,
-  Plane,
-  Ship,
-  Train,
+  Leaf,
+  UploadCloud,
+  RotateCcw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -30,11 +26,17 @@ import {
   PieChart,
   Pie,
   Cell,
-  Legend,
 } from 'recharts';
 
 export const DashboardPage: React.FC = () => {
-  const { dataset, currency, setIsCopilotOpen } = useApp();
+  const {
+    dataset,
+    currency,
+    carbonPrice,
+    setIsCopilotOpen,
+    setIsUploadModalOpen,
+    resetToDemo,
+  } = useApp();
   const [kpis, setKPIs] = useState<KPISummary | null>(null);
   const [monthly, setMonthly] = useState<MonthlyEmission[]>([]);
   const [modes, setModes] = useState<ModeBreakdown[]>([]);
@@ -48,6 +50,7 @@ export const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     setLoading(true);
+    setQuickSimResult(null);
     Promise.all([
       api.getKPIs(dataset),
       api.getMonthly(dataset),
@@ -71,8 +74,9 @@ export const DashboardPage: React.FC = () => {
       const res = await api.runScenario({
         name: `Air Shift (${airToSeaFactor}%)`,
         mode_overrides: { air: 'sea' },
-        consolidation_factor: 1.0 - (airToSeaFactor / 200),
-        carbon_price: 50.0,
+        shift_pct: airToSeaFactor,
+        consolidation_factor: 1.0 - (airToSeaFactor / 500),
+        carbon_price: carbonPrice,
         dataset,
       });
       setQuickSimResult(res);
@@ -101,6 +105,11 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
+  const treesEquivalent = kpis.trees_equivalent ?? Math.ceil(kpis.total_co2e_kg / 22);
+  const creditsRequired = kpis.carbon_credits_required ?? parseFloat((kpis.total_co2e_kg / 1000).toFixed(2));
+  const creditOffsetCostEUR = (kpis.total_co2e_kg / 1000) * carbonPrice;
+  const totalFreightCostEUR = kpis.total_freight_cost ?? 0;
+
   const pieData = modes.map(m => ({
     name: m.mode.toUpperCase(),
     value: m.co2e_kg,
@@ -110,9 +119,48 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      {/* Air Freight Anomaly Alert Banner (when air > 25% or demo mode) */}
+      {/* Dataset & Upload Action Bar */}
+      <div className="glass-panel p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center space-x-3">
+          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></div>
+          <div className="text-xs">
+            <span className="text-slate-400">Active Dataset: </span>
+            <span className="font-semibold text-white">
+              {dataset === 'demo'
+                ? 'VastraGlobal Exports (Demo)'
+                : dataset === 'uploaded'
+                  ? 'Uploaded Custom CSV'
+                  : 'Original CSV (5.2k Order Lines)'}
+            </span>
+            <span className="text-slate-400 font-mono ml-2">
+              ({formatNumber(kpis.total_shipments, 0)} shipments &bull; {formatNumber(kpis.total_weight_tonnes, 2)} t)
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => setIsUploadModalOpen(true)}
+            className="px-3 py-1.5 rounded-lg bg-brand-500/15 hover:bg-brand-500/25 text-brand-400 border border-brand-500/30 text-xs font-medium flex items-center space-x-1.5 transition-all"
+          >
+            <UploadCloud className="w-3.5 h-3.5" />
+            <span>Upload CSV</span>
+          </button>
+          {dataset !== 'demo' && (
+            <button
+              onClick={resetToDemo}
+              className="px-3 py-1.5 rounded-lg bg-dark-800 hover:bg-dark-700 text-slate-300 border border-slate-700 text-xs font-medium flex items-center space-x-1.5 transition-all"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset to Default Demo</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Air Freight Anomaly Alert Banner */}
       {kpis.air_freight_emissions_share > 20 && (
-        <div className="p-4 rounded-xl bg-gradient-to-r from-rose-950/60 to-dark-900 border border-rose-500/30 flex items-start justify-between">
+        <div className="p-4 rounded-xl bg-gradient-to-r from-rose-950/60 to-dark-900 border border-rose-500/30 flex items-start justify-between gap-4">
           <div className="flex items-start space-x-3">
             <div className="p-2 rounded-lg bg-rose-500/20 text-rose-400 shrink-0 mt-0.5">
               <AlertTriangle className="w-5 h-5" />
@@ -122,9 +170,9 @@ export const DashboardPage: React.FC = () => {
                 Carbon Anomaly Detected: Air Freight Disproportionate Impact
               </h3>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                Air shipments account for ~10% of freight movements but drive{' '}
+                Air shipments drive{' '}
                 <strong className="text-rose-400">{kpis.air_freight_emissions_share}% of total CO₂e emissions</strong>{' '}
-                due to high emission intensity (2.10 kg CO₂e/t·km).
+                due to high emission intensity (2.10 kg CO₂e/t·km ADEME factor).
               </p>
             </div>
           </div>
@@ -138,38 +186,37 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Primary KPI Row */}
+      {/* Primary KPI Row (4 Upgraded Operational & Environmental Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Scope 3 Emissions"
-          value={`${kpis.total_co2e_tonnes.toLocaleString()}`}
+          value={formatNumber(kpis.total_co2e_tonnes, 2)}
           unit="t CO₂e"
-          subtitle={`${kpis.total_co2e_kg.toLocaleString()} kg CO₂e`}
+          subtitle={`${formatNumber(kpis.total_co2e_kg, 0)} kg • ~${formatNumber(treesEquivalent, 0)} trees/yr to offset`}
           icon={Cloud}
           accentColor="emerald"
-          quality="ADEME Base Carbone"
+          quality="ADEME 2023"
         />
         <MetricCard
-          title="Total Freight Volume"
-          value={`${kpis.total_weight_tonnes.toLocaleString()}`}
-          unit="Tonnes"
-          subtitle={`${kpis.total_shipments.toLocaleString()} shipments tracked`}
-          icon={Scale}
-          accentColor="cyan"
-          quality="Direct Measurement"
-        />
-        <MetricCard
-          title={`Shadow Carbon Cost (@ ${formatCarbonPrice(50, currency)})`}
-          value={formatCurrency(kpis.shadow_carbon_cost, currency)}
-          subtitle="Corporate ETS shadow price liability"
+          title="Total Freight Logistics Cost"
+          value={formatCurrency(totalFreightCostEUR, currency)}
+          subtitle={`${formatNumber(kpis.total_shipments, 0)} shipments • ${formatNumber(kpis.total_weight_tonnes, 1)} t`}
           icon={DollarSign}
+          accentColor="cyan"
+          quality="Mode Rate Calc"
+        />
+        <MetricCard
+          title={`Carbon Credit Offset (@ ${formatCarbonPrice(carbonPrice, currency)})`}
+          value={formatCurrency(creditOffsetCostEUR, currency)}
+          subtitle={`${formatNumber(creditsRequired, 2)} Carbon Credits required (1 credit = 1 t)`}
+          icon={Leaf}
           accentColor="amber"
         />
         <MetricCard
-          title="Top Emitter Mode"
+          title="Top Emitting Mode"
           value={kpis.top_emitter_mode.toUpperCase()}
           unit={`${kpis.top_emitter_mode_pct}% CO₂e`}
-          subtitle="Primary reduction opportunity"
+          subtitle={`${formatNumber(kpis.total_distance_km, 0)} km total network haulage`}
           icon={Truck}
           accentColor="rose"
         />
@@ -182,7 +229,7 @@ export const DashboardPage: React.FC = () => {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-semibold text-white">Monthly Emissions Profile by Mode</h3>
-              <p className="text-xs text-slate-400">Chronological Scope 3 carbon footprint across 2021–2024</p>
+              <p className="text-xs text-slate-400">Chronological Scope 3 carbon footprint across active shipments</p>
             </div>
             <div className="flex items-center space-x-2 text-xs font-mono">
               <span className="flex items-center text-amber-400"><span className="w-2 h-2 rounded-full bg-amber-400 mr-1"></span> Road</span>
@@ -200,6 +247,10 @@ export const DashboardPage: React.FC = () => {
                     <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.6}/>
                     <stop offset="95%" stopColor="#f59e0b" stopOpacity={0}/>
                   </linearGradient>
+                  <linearGradient id="colorRail" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.6}/>
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                  </linearGradient>
                   <linearGradient id="colorAir" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.6}/>
                     <stop offset="95%" stopColor="#f43f5e" stopOpacity={0}/>
@@ -216,6 +267,7 @@ export const DashboardPage: React.FC = () => {
                   contentStyle={{ backgroundColor: '#111722', borderColor: '#334155', borderRadius: '8px', fontSize: '12px' }}
                 />
                 <Area type="monotone" dataKey="road_co2" stackId="1" stroke="#f59e0b" fill="url(#colorRoad)" name="Road CO₂ (kg)" />
+                <Area type="monotone" dataKey="rail_co2" stackId="1" stroke="#10b981" fill="url(#colorRail)" name="Rail CO₂ (kg)" />
                 <Area type="monotone" dataKey="sea_co2" stackId="1" stroke="#06b6d4" fill="url(#colorSea)" name="Sea CO₂ (kg)" />
                 <Area type="monotone" dataKey="air_co2" stackId="1" stroke="#f43f5e" fill="url(#colorAir)" name="Air CO₂ (kg)" />
               </AreaChart>
@@ -255,13 +307,13 @@ export const DashboardPage: React.FC = () => {
             {modes.map((m, idx) => (
               <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-slate-800/60 last:border-none">
                 <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: MODE_COLORS[m.mode] }}></span>
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: MODE_COLORS[m.mode.toLowerCase()] }}></span>
                   <span className="font-medium text-slate-200 capitalize">{m.mode}</span>
                   <span className="text-[10px] text-slate-400 font-mono">({m.factor_used} kg/t·km)</span>
                 </div>
                 <div className="flex items-center space-x-2 font-mono">
                   <span className="font-semibold text-white">{m.percentage}%</span>
-                  <span className="text-slate-400 text-[11px]">({m.co2e_tonnes} t)</span>
+                  <span className="text-slate-400 text-[11px]">({formatNumber(m.co2e_tonnes, 2)} t)</span>
                 </div>
               </div>
             ))}
@@ -294,13 +346,19 @@ export const DashboardPage: React.FC = () => {
                     <span className="capitalize px-1.5 py-0.2 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">
                       {r.primary_mode}
                     </span>
-                    <span>{r.shipment_count} shipments</span>
-                    <span>•</span>
-                    <span>{r.total_weight_tonnes} tonnes</span>
+                    <span>{formatNumber(r.shipment_count, 0)} shipments</span>
+                    <span>&bull;</span>
+                    <span>{formatNumber(r.total_weight_tonnes, 2)} t</span>
+                    {r.freight_cost_eur !== undefined && r.freight_cost_eur > 0 && (
+                      <>
+                        <span>&bull;</span>
+                        <span className="text-cyan-400 font-mono">{formatCurrency(r.freight_cost_eur, currency)}</span>
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="text-right font-mono">
-                  <div className="text-xs font-bold text-white">{r.co2e_kg.toLocaleString()} kg</div>
+                  <div className="text-xs font-bold text-white">{formatNumber(r.co2e_kg, 0)} kg</div>
                   <span className="text-[10px] text-brand-400">{r.percentage}% of network</span>
                 </div>
               </div>
@@ -357,19 +415,19 @@ export const DashboardPage: React.FC = () => {
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-400">CO₂ Reduction:</span>
                   <span className="font-mono font-bold text-emerald-400">
-                    {quickSimResult.delta.co2e_pct}% ({quickSimResult.delta.co2e_kg.toLocaleString()} kg)
+                    {quickSimResult.delta.co2e_pct}% ({formatNumber(quickSimResult.delta.co2e_kg, 0)} kg)
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Logistics Cost Savings:</span>
+                  <span className="text-slate-400">Freight Logistics Cost Delta:</span>
                   <span className="font-mono font-bold text-cyan-400">
-                    {quickSimResult.delta.cost_pct}% ({formatCurrency(Math.abs(quickSimResult.delta.cost), currency)})
+                    {quickSimResult.delta.cost_pct}% ({formatCurrency(quickSimResult.delta.cost, currency, { showSign: true })})
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Shadow Carbon Cost Savings:</span>
+                  <span className="text-slate-400">Carbon Credit Offset Delta:</span>
                   <span className="font-mono text-slate-200">
-                    {formatCurrency(Math.abs(quickSimResult.delta.co2e_kg) * 0.05, currency, { decimals: 2 })}
+                    {formatCurrency(quickSimResult.scenario.carbon_cost - quickSimResult.baseline.carbon_cost, currency, { showSign: true, decimals: 2 })}
                   </span>
                 </div>
               </div>

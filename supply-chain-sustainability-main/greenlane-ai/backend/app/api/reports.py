@@ -3,6 +3,7 @@ GreenLane AI — Reports API Endpoints
 """
 
 from __future__ import annotations
+import math
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from datetime import datetime
@@ -29,11 +30,33 @@ def generate_sustainability_report_summary(dataset: str = Query("demo"), db: Ses
     sea_co2 = sum(s.co2_sea for s in shipments)
     air_co2 = sum(s.co2_air for s in shipments)
 
+    tot_freight_cost = 0.0
+    for s in shipments:
+        if dataset == "uploaded" and s.euros is not None and s.euros > 0:
+            tot_freight_cost += float(s.euros)
+        else:
+            w_t = (s.weight_kg or 0.0) / 1000.0
+            tot_freight_cost += w_t * (
+                (s.distance_road or 0.0) * 1.20
+                + (s.distance_rail or 0.0) * 0.60
+                + (s.distance_sea or 0.0) * 0.15
+                + (s.distance_air or 0.0) * 4.50
+            )
+
+    company_name = (
+        "VastraGlobal Exports Ltd." if dataset == "demo"
+        else "Custom Uploaded Supply Chain" if dataset == "uploaded"
+        else "Paris Distribution Logistics"
+    )
+    credit_cost = round(calculate_carbon_cost(tot_co2, 50.0), 2)
+    credits_req = round(tot_co2 / 1000.0, 2)
+    trees_eq = math.ceil(tot_co2 / 22.0) if tot_co2 > 0 else 0
+
     return {
         "report_id": f"GL-REPORT-{datetime.utcnow().strftime('%Y%m%d-%H%M')}",
         "generated_at": datetime.utcnow().isoformat(),
         "dataset": dataset,
-        "company": "VastraGlobal Exports Ltd." if dataset == "demo" else "Paris Distribution Logistics",
+        "company": company_name,
         "standard": "GHG Protocol Corporate Value Chain (Scope 3) Standard / GLEC Framework v2.0",
         "executive_summary": {
             "total_co2e_tonnes": round(tot_co2 / 1000.0, 2),
@@ -41,7 +64,11 @@ def generate_sustainability_report_summary(dataset: str = Query("demo"), db: Ses
             "total_shipments": len(shipments),
             "total_freight_weight_tonnes": round(tot_weight, 2),
             "total_distance_km": round(tot_dist, 1),
-            "shadow_carbon_cost_eur": round(calculate_carbon_cost(tot_co2, 50.0), 2),
+            "total_freight_cost_eur": round(tot_freight_cost, 2),
+            "carbon_credit_cost_eur": credit_cost,
+            "shadow_carbon_cost_eur": credit_cost,
+            "carbon_credits_required": credits_req,
+            "trees_equivalent": trees_eq,
         },
         "mode_breakdown": {
             "road": {"co2e_kg": round(road_co2, 2), "pct": round((road_co2 / tot_co2 * 100) if tot_co2 else 0, 1)},

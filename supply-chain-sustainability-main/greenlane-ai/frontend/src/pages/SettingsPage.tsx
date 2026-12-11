@@ -5,7 +5,7 @@ import { formatCarbonPrice } from '../utils/currency';
 import { Settings, Save, ShieldCheck, Database, RefreshCw } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const { dataset, setDataset, currency, setCurrency, carbonPrice, setCarbonPrice, showToast, refreshKPIs } = useApp();
+  const { dataset, setDataset, hasUploadedDataset, currency, setCurrency, carbonPrice, setCarbonPrice, showToast, refreshKPIs } = useApp();
   const [factors, setFactors] = useState<EmissionFactorItem[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -50,6 +50,9 @@ export const SettingsPage: React.FC = () => {
             >
               <option value="demo">VastraGlobal Exports (Demo Dataset &bull; Multi-Modal)</option>
               <option value="original">Original French Dataset (5,208 Order Lines)</option>
+              {hasUploadedDataset && (
+                <option value="uploaded">Uploaded Custom CSV Dataset</option>
+              )}
             </select>
           </div>
 
@@ -72,7 +75,7 @@ export const SettingsPage: React.FC = () => {
         {/* Shadow Carbon Price */}
         <div className="space-y-2">
           <div className="flex justify-between text-xs">
-            <span className="text-slate-300">Shadow Carbon Tax Rate:</span>
+            <span className="text-slate-300">Carbon Credit Price (1 credit = 1 t CO₂e):</span>
             <span className="font-mono text-emerald-400 font-bold">{formatCarbonPrice(carbonPrice, currency)}</span>
           </div>
           <input

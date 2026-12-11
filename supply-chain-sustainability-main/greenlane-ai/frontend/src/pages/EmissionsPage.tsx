@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { api, ModeBreakdown, RouteSummary, EmissionFactorItem } from '../api/client';
-import { QualityBadge } from '../components/common/QualityBadge';
+import { formatCurrency, formatNumber } from '../utils/currency';
 import {
   BarChart3,
   TrendingUp,
@@ -25,7 +25,7 @@ import {
 } from 'recharts';
 
 export const EmissionsPage: React.FC = () => {
-  const { dataset } = useApp();
+  const { dataset, currency } = useApp();
   const [activeTab, setActiveTab] = useState<'modes' | 'routes' | 'factors' | 'forecast'>('modes');
   const [modes, setModes] = useState<ModeBreakdown[]>([]);
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
@@ -157,6 +157,7 @@ export const EmissionsPage: React.FC = () => {
                   <th className="py-3 px-4">Primary Mode</th>
                   <th className="py-3 px-4">Shipments</th>
                   <th className="py-3 px-4">Freight Volume</th>
+                  <th className="py-3 px-4">Freight Cost</th>
                   <th className="py-3 px-4">Total CO₂e (kg)</th>
                   <th className="py-3 px-4">Network Share</th>
                   <th className="py-3 px-4">Corridor Risk</th>
@@ -175,10 +176,13 @@ export const EmissionsPage: React.FC = () => {
                         {r.primary_mode}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono">{r.shipment_count}</td>
-                    <td className="py-3 px-4 font-mono">{r.total_weight_tonnes} t</td>
+                    <td className="py-3 px-4 font-mono">{formatNumber(r.shipment_count, 0)}</td>
+                    <td className="py-3 px-4 font-mono">{formatNumber(r.total_weight_tonnes, 2)} t</td>
+                    <td className="py-3 px-4 font-mono text-cyan-400">
+                      {formatCurrency(r.freight_cost_eur || 0, currency)}
+                    </td>
                     <td className="py-3 px-4 font-mono font-bold text-emerald-400">
-                      {r.co2e_kg.toLocaleString()}
+                      {formatNumber(r.co2e_kg, 0)}
                     </td>
                     <td className="py-3 px-4 font-mono text-cyan-400">{r.percentage}%</td>
                     <td className="py-3 px-4">

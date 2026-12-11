@@ -3,6 +3,7 @@ GreenLane AI — Dashboard API Endpoints
 """
 
 from __future__ import annotations
+import math
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 
 @router.get("/kpis", response_model=KPISummary)
-def get_kpi_summary(dataset: str = Query("demo", description="demo | original"), db: Session = Depends(get_db)):
+def get_kpi_summary(dataset: str = Query("demo", description="demo | original | uploaded"), db: Session = Depends(get_db)):
     """Return top-level executive KPIs."""
     shipments = db.query(Shipment).filter(Shipment.dataset == dataset).all()
     total_count = len(shipments)
@@ -27,7 +28,8 @@ def get_kpi_summary(dataset: str = Query("demo", description="demo | original"),
         return KPISummary(
             total_co2e_kg=0, total_co2e_tonnes=0, total_shipments=0,
             total_weight_tonnes=0, total_distance_km=0, avg_co2e_per_tonne_km=0,
-            shadow_carbon_cost=0, currency="EUR",
+            shadow_carbon_cost=0, total_freight_cost=0, carbon_credit_cost=0,
+            carbon_credits_required=0, trees_equivalent=0, currency="EUR",
             data_quality_pct={"MEASURED": 0, "ESTIMATED": 100, "ASSUMED": 0},
             top_emitter_mode="road", top_emitter_mode_pct=0,
             air_freight_emissions_share=0, active_dataset=dataset
@@ -36,7 +38,22 @@ def get_kpi_summary(dataset: str = Query("demo", description="demo | original"),
     tot_co2 = sum(s.co2_total for s in shipments)
     tot_weight = sum(s.weight_kg for s in shipments) / 1000.0
     tot_dist = sum(s.distance_road + s.distance_rail + s.distance_sea + s.distance_air for s in shipments)
-    shadow_cost = calculate_carbon_cost(tot_co2, 50.0)
+    credit_cost = calculate_carbon_cost(tot_co2, 50.0)
+    credits_required = round(tot_co2 / 1000.0, 2)
+    trees_eq = math.ceil(tot_co2 / 22.0) if tot_co2 > 0 else 0
+
+    tot_freight_cost = 0.0
+    for s in shipments:
+        if dataset == "uploaded" and s.euros is not None and s.euros > 0:
+            tot_freight_cost += float(s.euros)
+        else:
+            w_t = (s.weight_kg or 0.0) / 1000.0
+            tot_freight_cost += w_t * (
+                (s.distance_road or 0.0) * 1.20
+                + (s.distance_rail or 0.0) * 0.60
+                + (s.distance_sea or 0.0) * 0.15
+                + (s.distance_air or 0.0) * 4.50
+            )
 
     # Mode sums
     road_co2 = sum(s.co2_road for s in shipments)
@@ -69,7 +86,11 @@ def get_kpi_summary(dataset: str = Query("demo", description="demo | original"),
         total_weight_tonnes=round(tot_weight, 2),
         total_distance_km=round(tot_dist, 1),
         avg_co2e_per_tonne_km=avg_intensity,
-        shadow_carbon_cost=round(shadow_cost, 2),
+        shadow_carbon_cost=round(credit_cost, 2),
+        total_freight_cost=round(tot_freight_cost, 2),
+        carbon_credit_cost=round(credit_cost, 2),
+        carbon_credits_required=credits_required,
+        trees_equivalent=trees_eq,
         currency="EUR",
         data_quality_pct=dq_pct,
         top_emitter_mode=top_mode,

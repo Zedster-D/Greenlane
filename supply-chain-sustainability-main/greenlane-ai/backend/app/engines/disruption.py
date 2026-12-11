@@ -99,11 +99,14 @@ def simulate_disruption(
         if affected_routes and s.get("route_id") in affected_routes:
             is_affected = True
 
-        # Check if location matches
-        if affected_location:
+        # Check if location matches (or Global / All / empty applies network-wide)
+        loc_lower = (affected_location or "").strip().lower()
+        if not loc_lower or loc_lower in {"global", "all", "network"}:
+            if not affected_routes:
+                is_affected = True
+        else:
             origin = str(s.get("origin", "")).lower()
             destination = str(s.get("destination", "")).lower()
-            loc_lower = affected_location.lower()
             if loc_lower in origin or loc_lower in destination:
                 is_affected = True
 
@@ -133,17 +136,28 @@ def simulate_disruption(
         total_dist = sum(s.get(f"distance_{m}", 0) for m in ["road", "rail", "sea", "air"])
 
         # Baseline
+        ship_co2 = 0.0
+        ship_cost = 0.0
+        ship_time = 0.0
         for mode in ["road", "rail", "sea", "air"]:
             dist = s.get(f"distance_{mode}", 0)
             if dist > 0:
                 r = calculate_co2e(weight_kg, dist, mode)
-                baseline_co2 += r.co2e_kg
-                baseline_cost += dist * COST_RATES.get(mode, 1.0) * (weight_kg / 1000)
-                baseline_time += dist * TIME_RATES.get(mode, 0.02)
+                ship_co2 += r.co2e_kg
+                ship_cost += dist * COST_RATES.get(mode, 1.0) * (weight_kg / 1000)
+                ship_time += dist * TIME_RATES.get(mode, 0.02)
 
-        # Rerouted via fallback
-        if total_dist > 0:
-            # Add detour factor for rerouting
+        baseline_co2 += ship_co2
+        baseline_cost += ship_cost
+        baseline_time += ship_time
+
+        if disruption_type == "fuel_price_spike":
+            # Fuel price spike raises operating freight cost (+35% * severity) without rerouting
+            rerouted_co2 += ship_co2
+            rerouted_cost += ship_cost * (1.0 + 0.35 * severity)
+            rerouted_time += ship_time
+        elif total_dist > 0:
+            # Rerouted via fallback with detour factor
             detour_factor = 1.0 + (0.2 * severity)
             rerouted_dist = total_dist * detour_factor
             r = calculate_co2e(weight_kg, rerouted_dist, fb_mode)
@@ -156,15 +170,19 @@ def simulate_disruption(
     additional_time = rerouted_time - baseline_time
 
     suggestions = []
-    if fb_mode == "rail":
-        suggestions.append("Reroute affected shipments via rail network")
-    elif fb_mode == "road":
-        suggestions.append("Reroute affected shipments via alternative road corridors")
-    elif fb_mode == "air":
-        suggestions.append("Use air freight for critical/time-sensitive shipments")
-
-    suggestions.append("Consolidate shipments to reduce number of affected trips")
-    suggestions.append("Contact alternative suppliers in unaffected regions")
+    if disruption_type == "fuel_price_spike":
+        suggestions.append("Lock fuel-surcharge hedging contracts and shift diesel road legs to electrified rail")
+        suggestions.append("Increase FCL container consolidation to minimize per-tonne fuel exposure")
+        suggestions.append("Audit express air shipments and convert non-urgent SKUs to ocean freight")
+    else:
+        if fb_mode == "rail":
+            suggestions.append("Reroute affected shipments via electrified rail corridor")
+        elif fb_mode == "road":
+            suggestions.append("Reroute affected shipments via alternative road corridors")
+        elif fb_mode == "air":
+            suggestions.append("Use air freight only for critical/SLA-bound shipments")
+        suggestions.append("Consolidate shipments to reduce number of affected detour trips")
+        suggestions.append("Pre-position safety stock at unaffected regional hubs")
 
     return {
         "disruption": {

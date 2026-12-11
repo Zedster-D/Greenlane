@@ -4,18 +4,15 @@ import { AppProvider } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Navbar } from './components/layout/Navbar';
 import { AICopilotDrawer } from './components/common/AICopilotDrawer';
+import { CSVUploadModal } from './components/common/CSVUploadModal';
 
-// Pages
+// Pages (Streamlined 6 Core Views + Configuration + Landing)
 import { LandingPage } from './pages/LandingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { EmissionsPage } from './pages/EmissionsPage';
 import { ScenariosPage } from './pages/ScenariosPage';
-import { OptimizerPage } from './pages/OptimizerPage';
-import { CopilotPage } from './pages/CopilotPage';
-import { SuppliersPage } from './pages/SuppliersPage';
 import { RiskPage } from './pages/RiskPage';
-import { ESGPage } from './pages/ESGPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -37,6 +34,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         </main>
       </div>
       <AICopilotDrawer />
+      <CSVUploadModal />
     </div>
   );
 };
@@ -52,11 +50,7 @@ export function App() {
             <Route path="/network" element={<NetworkPage />} />
             <Route path="/emissions" element={<EmissionsPage />} />
             <Route path="/scenarios" element={<ScenariosPage />} />
-            <Route path="/optimizer" element={<OptimizerPage />} />
-            <Route path="/copilot" element={<CopilotPage />} />
-            <Route path="/suppliers" element={<SuppliersPage />} />
             <Route path="/risk" element={<RiskPage />} />
-            <Route path="/esg" element={<ESGPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Routes>

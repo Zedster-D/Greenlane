@@ -22,6 +22,10 @@ export interface KPISummary {
   total_distance_km: number;
   avg_co2e_per_tonne_km: number;
   shadow_carbon_cost: number;
+  total_freight_cost?: number;
+  carbon_credit_cost?: number;
+  carbon_credits_required?: number;
+  trees_equivalent?: number;
   currency: string;
   data_quality_pct: {
     MEASURED: number;
@@ -70,6 +74,7 @@ export interface RouteSummary {
   total_weight_tonnes: number;
   primary_mode: string;
   risk_score: number;
+  freight_cost_eur?: number;
 }
 
 export interface MapNode {
@@ -100,6 +105,7 @@ export interface MapEdge {
   total_co2_kg: number;
   shipment_count: number;
   risk_score: number;
+  freight_cost_eur?: number;
 }
 
 export interface NetworkData {
@@ -160,9 +166,22 @@ export interface ScenarioResult {
     time_hours: number;
     time_pct: number;
   };
+  shift_pct?: number;
   consolidation_factor: number;
   carbon_price: number;
   timestamp: string;
+}
+
+export interface UploadCSVResponse {
+  status: string;
+  dataset: string;
+  filename: string;
+  shipments_ingested: number;
+  total_co2e_kg: number;
+  total_co2e_tonnes: number;
+  total_freight_cost_eur: number;
+  cities_resolved: string[];
+  warnings: string[];
 }
 
 export interface ParetoOption {
@@ -315,10 +334,30 @@ export const api = {
     return fetchWithFallback<ShipmentListResponse>(`${API_BASE}/shipments?${q.toString()}`, DEMO_SHIPMENTS);
   },
 
+  uploadShipmentsCSV: async (file: File): Promise<UploadCSVResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/shipments/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      let errMsg = `Upload failed (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) errMsg = body.detail;
+      } catch {
+        // ignore JSON parse error
+      }
+      throw new Error(errMsg);
+    }
+    return await res.json();
+  },
+
   getScenarios: () => 
     fetchWithFallback(`${API_BASE}/scenarios`, DEMO_SCENARIOS_LIST),
 
-  runScenario: (payload: { name?: string; mode_overrides?: Record<string, string>; consolidation_factor?: number; carbon_price?: number; dataset?: string }) => 
+  runScenario: (payload: { name?: string; mode_overrides?: Record<string, string>; shift_pct?: number; consolidation_factor?: number; carbon_price?: number; dataset?: string }) => 
     fetchWithFallback<ScenarioResult>(`${API_BASE}/scenarios/run`, calculateDynamicScenario(payload), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
